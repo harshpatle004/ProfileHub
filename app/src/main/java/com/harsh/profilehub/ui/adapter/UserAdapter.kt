@@ -8,6 +8,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.harsh.profilehub.data.model.User
 import com.harsh.profilehub.databinding.ItemUserBinding
+import com.harsh.profilehub.R
 
 class UserAdapter :
     ListAdapter<User, UserAdapter.UserViewHolder>(UserDiffCallback()) {
@@ -46,9 +47,9 @@ class UserAdapter :
 
             Glide.with(binding.ivAvatar)
                 .load(user.avatar)
-                .placeholder(android.R.drawable.ic_menu_gallery)
-                .error(android.R.drawable.ic_menu_gallery)
-                .circleCrop()
+                .placeholder(R.drawable.ic_default_avatar)
+                .error(R.drawable.ic_default_avatar)
+                .fallback(R.drawable.ic_default_avatar)
                 .into(binding.ivAvatar)
         }
     }

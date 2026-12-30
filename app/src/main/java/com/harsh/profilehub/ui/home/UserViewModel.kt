@@ -18,75 +18,126 @@ class UserViewModel(
     private val _uiState = MutableStateFlow(UserUiState())
     val uiState = _uiState.asStateFlow()
 
-    private var currentPage = 0
-
     init {
         loadUsers()
     }
 
+    // Load initial users
     fun loadUsers() {
-        if (currentPage == 0) {
-            fetchUsers(page = 1)
-        }
+        if (_uiState.value.currentPage != 0) return
+
+        fetchUsers(page = 1)
     }
 
+    // Load next page
     fun loadNextPage() {
-        if (currentPage == 0 || _uiState.value.isLastPage) return
+        val state = _uiState.value
 
-        fetchUsers(page = currentPage + 1)
+        if (state.currentPage == 0 || state.isLastPage) return
+
+        fetchUsers(page = state.currentPage + 1)
     }
 
+    // Pull to refresh
     fun refreshUsers() {
-        fetchUsers(page = 1, refresh = true)
+        fetchUsers(
+            page = 1,
+            isRefresh = true
+        )
     }
 
+    // Fetch users from API
     private fun fetchUsers(
         page: Int,
-        refresh: Boolean = false
+        isRefresh: Boolean = false
     ) {
         val state = _uiState.value
 
-        if (state.isLoading ||
+        // Prevent multiple API requests
+        if (
+            state.isLoading ||
             state.isRefreshing ||
             state.isPaginating
         ) return
 
         _uiState.update {
             it.copy(
-                isLoading = page == 1 && !refresh,
-                isRefreshing = refresh,
+                isLoading = page == 1 && !isRefresh,
+                isRefreshing = isRefresh,
                 isPaginating = page > 1,
                 error = null
             )
         }
 
         viewModelScope.launch {
+
             try {
+
                 val response = repository.getUsers(page)
 
-                currentPage = response.page
+                _uiState.update { currentState ->
 
-                _uiState.update {
-                    it.copy(
+                    currentState.copy(
+
                         users = if (page == 1) {
-                            response.data.distinctBy { user -> user.id }
+                            response.data
                         } else {
-                            (it.users + response.data)
-                                .distinctBy { user -> user.id }
+                            (currentState.users + response.data)
+                                .distinctBy { it.id }
                         },
-                        isLastPage = response.page >= response.totalPages
+
+                        currentPage = response.page,
+
+                        totalPages = response.totalPages,
+
+                        totalUsers = response.total,
+
+                        isLastPage =
+                            response.page >= response.totalPages,
+
+                        error = null
                     )
                 }
 
             } catch (e: CancellationException) {
+
                 throw e
 
-            } catch (e: Exception) {
+            } catch (e: IOException) {
+
                 _uiState.update {
-                    it.copy(error = getErrorMessage(e))
+                    it.copy(
+                        error = "Network error. Check your internet connection."
+                    )
+                }
+
+            } catch (e: HttpException) {
+
+                val message = when (e.code()) {
+
+                    401, 403 -> "API access denied."
+
+                    429 -> "Too many requests. Please try again later."
+
+                    in 500..599 -> "Server error. Please try again."
+
+                    else -> "Unable to load users. Please try again."
+                }
+
+                _uiState.update {
+                    it.copy(error = message)
+                }
+
+            } catch (e: Exception) {
+
+                _uiState.update {
+                    it.copy(
+                        error = "Something went wrong. Please try again."
+                    )
                 }
 
             } finally {
+
                 _uiState.update {
                     it.copy(
                         isLoading = false,
@@ -95,22 +146,6 @@ class UserViewModel(
                     )
                 }
             }
-        }
-    }
-
-    private fun getErrorMessage(e: Exception): String {
-        return when (e) {
-            is IOException ->
-                "Network error. Please check your connection."
-
-            is HttpException -> when (e.code()) {
-                401, 403 -> "API access denied."
-                429 -> "Too many requests. Please try again later."
-                in 500..599 -> "Server error. Please try again."
-                else -> "Unable to load users."
-            }
-
-            else -> "Something went wrong."
         }
     }
 }

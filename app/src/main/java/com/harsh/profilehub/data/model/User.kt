@@ -14,5 +14,5 @@ data class User(
          @SerializedName("last_name")
          val lastName : String,
 
-    val avtar : String
+    val avatar : String
 )

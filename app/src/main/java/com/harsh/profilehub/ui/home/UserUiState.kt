@@ -8,5 +8,8 @@ data class UserUiState(
     val isRefreshing: Boolean = false,
     val isPaginating: Boolean = false,
     val isLastPage: Boolean = false,
+    val currentPage: Int = 0,
+    val totalPages: Int = 0,
+    val totalUsers: Int = 0,
     val error: String? = null
 )

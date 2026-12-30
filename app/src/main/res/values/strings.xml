@@ -6,6 +6,10 @@
     <string name="second_fragment_label">Second Fragment</string>
     <string name="next">Next</string>
     <string name="previous">Previous</string>
+    <string name="profilehub_brand">Profile<font color="#0066FF">Hub</font></string>
+    <string name="page_format">Page %1$d/%2$d</string>
+    <string name="all_users_loaded">All %1$d users loaded</string>
+    <string name="no_users">No users found.</string>
 
     <string name="lorem_ipsum">
         Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nam in scelerisque sem. Mauris
@@ -43,4 +47,10 @@
         libero vel nunc consequat, quis tincidunt nisl eleifend. Cras bibendum enim a justo luctus
         vestibulum. Fusce dictum libero quis erat maximus, vitae volutpat diam dignissim.
     </string>
+    <string name="users_title">Users</string>
+    <string name="users_subtitle">User directory from ReqRes</string>
+    <string name="loading_more">Loading more</string>
+    <string name="retry">Retry</string>
+    <string name="brand_profile">Profile</string>
+    <string name="brand_hub">Hub</string>
 </resources>
