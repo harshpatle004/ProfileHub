@@ -11,7 +11,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.snackbar.Snackbar
 import com.harsh.profilehub.data.remote.RetrofitClient
 import com.harsh.profilehub.data.repository.UserRepository
@@ -27,6 +26,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
 
     private val userAdapter = UserAdapter()
+
+    private var displayedPage = 0
 
     private var errorSnackbar: Snackbar? = null
 
@@ -46,7 +47,7 @@ class MainActivity : AppCompatActivity() {
 
         setupWindowInsets()
         setupRecyclerView()
-        setupRefresh()
+        setupListeners()
         observeUiState()
     }
 
@@ -71,49 +72,28 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupRecyclerView() {
 
-        val layoutManager = LinearLayoutManager(this)
-
         binding.rvUsers.apply {
-
-            this.layoutManager = layoutManager
+            layoutManager = LinearLayoutManager(this@MainActivity)
             adapter = userAdapter
-
-            addOnScrollListener(
-                object : RecyclerView.OnScrollListener() {
-
-                    override fun onScrolled(
-                        recyclerView: RecyclerView,
-                        dx: Int,
-                        dy: Int
-                    ) {
-                        super.onScrolled(recyclerView, dx, dy)
-
-                        if (dy <= 0) return
-
-                        val totalItems = layoutManager.itemCount
-
-                        val lastVisibleItem =
-                            layoutManager.findLastVisibleItemPosition()
-
-                        if (totalItems > 0 &&
-                            lastVisibleItem >= totalItems - 2
-                        ) {
-                            viewModel.loadNextPage()
-                        }
-                    }
-                }
-            )
+            setHasFixedSize(true)
         }
     }
 
-    private fun setupRefresh() {
+    private fun setupListeners() {
+
+        binding.btnPrevious.setOnClickListener {
+            viewModel.loadPreviousPage()
+        }
+
+        binding.btnNext.setOnClickListener {
+            viewModel.loadNextPage()
+        }
 
         binding.swipeRefresh.setColorSchemeColors(
             android.graphics.Color.parseColor("#0066FF")
         )
 
         binding.swipeRefresh.setOnRefreshListener {
-
             viewModel.refreshUsers()
 
             binding.swipeRefresh.isRefreshing =
@@ -121,7 +101,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.btnRetry.setOnClickListener {
-            viewModel.refreshUsers()
+            viewModel.retry()
         }
     }
 
@@ -140,20 +120,49 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderUi(state: UserUiState) {
 
+        val isBusy =
+            state.isLoading ||
+                    state.isRefreshing ||
+                    state.isPaginating
+
+        val showProgress =
+            state.isLoading || state.isPaginating
+
+        val pageChanged = displayedPage != state.currentPage
+
+        displayedPage = state.currentPage
+
         userAdapter.submitList(state.users) {
 
-            binding.rvUsers.post {
-                checkScrollableContent()
+            if (pageChanged) {
+                binding.rvUsers.scrollToPosition(0)
             }
         }
 
-        binding.initialProgress.isVisible = state.isLoading
+        // Loading indicators
+
+        binding.initialProgress.isVisible = showProgress
 
         binding.swipeRefresh.isRefreshing = state.isRefreshing
 
-        binding.paginationLayout.isVisible = state.isPaginating
+        binding.swipeRefresh.isEnabled =
+            !state.isLoading && !state.isPaginating
 
-        binding.tvPage.isVisible = state.totalPages > 0
+        binding.rvUsers.isVisible =
+            !showProgress && state.users.isNotEmpty()
+
+        // Pagination controls
+
+        binding.paginationLayout.isVisible =
+            state.totalPages > 0
+
+        binding.btnPrevious.isEnabled =
+            !isBusy && state.currentPage > 1
+
+        binding.btnNext.isEnabled =
+            !isBusy &&
+                    state.currentPage > 0 &&
+                    state.currentPage < state.totalPages
 
         binding.tvPage.text = getString(
             R.string.page_format,
@@ -161,76 +170,62 @@ class MainActivity : AppCompatActivity() {
             state.totalPages
         )
 
-        binding.tvCompleted.isVisible =
-            state.isLastPage && state.users.isNotEmpty()
+        // Error handling
 
-        binding.tvCompleted.text = getString(
-            R.string.all_users_loaded,
-            state.totalUsers
-        )
-
-        handleError(state)
+        handleError(state, isBusy)
     }
 
-    private fun checkScrollableContent() {
+    private fun handleError(
+        state: UserUiState,
+        isBusy: Boolean
+    ) {
 
-        val state = viewModel.uiState.value
+        val error = state.error
 
-        if (state.users.isNotEmpty() &&
-            !state.isLastPage &&
-            !state.isLoading &&
-            !state.isRefreshing &&
-            !state.isPaginating &&
-            state.error == null &&
-            !binding.rvUsers.canScrollVertically(1) &&
-            !binding.rvUsers.canScrollVertically(-1)
-        ) {
-            viewModel.loadNextPage()
-        }
-    }
-
-    private fun handleError(state: UserUiState) {
-
-        val showFullScreenError =
-            state.error != null && state.users.isEmpty()
+        val showFullError =
+            !isBusy &&
+                    error != null &&
+                    state.users.isEmpty()
 
         val showEmptyState =
-            state.users.isEmpty() &&
-                    state.isLastPage &&
-                    !state.isLoading &&
-                    !state.isRefreshing &&
-                    state.error == null
+            !isBusy &&
+                    error == null &&
+                    state.currentPage > 0 &&
+                    state.users.isEmpty()
 
         binding.errorLayout.isVisible =
-            showFullScreenError || showEmptyState
+            showFullError || showEmptyState
 
-        binding.tvError.text =
-            state.error ?: getString(R.string.no_users)
+        if (showFullError) {
 
-        if (state.error != null && state.users.isNotEmpty()) {
+            binding.tvError.text = error
+            binding.btnRetry.isVisible = true
 
-            if (errorSnackbar == null) {
+        } else if (showEmptyState) {
 
-                errorSnackbar = Snackbar.make(
-                    binding.root,
-                    state.error,
-                    Snackbar.LENGTH_INDEFINITE
-                ).setAction(getString(R.string.retry)) {
+            binding.tvError.text = getString(R.string.no_users)
+            binding.btnRetry.isVisible = false
+        }
 
-                    if (viewModel.uiState.value.isLastPage) {
-                        viewModel.refreshUsers()
-                    } else {
-                        viewModel.loadNextPage()
-                    }
-                }
-
-                errorSnackbar?.show()
-            }
-
-        } else {
+        if (error == null || isBusy) {
 
             errorSnackbar?.dismiss()
             errorSnackbar = null
+
+        } else if (state.users.isNotEmpty()) {
+
+            if (errorSnackbar?.isShown != true) {
+
+                errorSnackbar = Snackbar.make(
+                    binding.root,
+                    error,
+                    Snackbar.LENGTH_INDEFINITE
+                ).setAction(R.string.retry) {
+                    viewModel.retry()
+                }.setAnchorView(binding.paginationLayout)
+
+                errorSnackbar?.show()
+            }
         }
     }
 }

@@ -6,9 +6,9 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
+import com.harsh.profilehub.R
 import com.harsh.profilehub.data.model.User
 import com.harsh.profilehub.databinding.ItemUserBinding
-import com.harsh.profilehub.R
 
 class UserAdapter :
     ListAdapter<User, UserAdapter.UserViewHolder>(UserDiffCallback()) {
@@ -45,11 +45,17 @@ class UserAdapter :
 
             binding.tvEmail.text = user.email
 
+            binding.tvUserId.text = binding.root.context.getString(
+                R.string.user_id_format,
+                user.id
+            )
+
             Glide.with(binding.ivAvatar)
                 .load(user.avatar)
-                .placeholder(R.drawable.ic_default_avatar)
-                .error(R.drawable.ic_default_avatar)
-                .fallback(R.drawable.ic_default_avatar)
+                .placeholder(android.R.drawable.ic_menu_gallery)
+                .error(android.R.drawable.ic_menu_gallery)
+                .fallback(android.R.drawable.ic_menu_gallery)
+                .circleCrop()
                 .into(binding.ivAvatar)
         }
     }

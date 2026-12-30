@@ -18,53 +18,70 @@ class UserViewModel(
     private val _uiState = MutableStateFlow(UserUiState())
     val uiState = _uiState.asStateFlow()
 
+    private var requestedPage = 1
+
     init {
         loadUsers()
     }
 
-    // Load initial users
     fun loadUsers() {
-        if (_uiState.value.currentPage != 0) return
-
         fetchUsers(page = 1)
     }
 
-    // Load next page
     fun loadNextPage() {
         val state = _uiState.value
 
-        if (state.currentPage == 0 || state.isLastPage) return
+        if (state.currentPage == 0 ||
+            state.currentPage >= state.totalPages
+        ) return
 
         fetchUsers(page = state.currentPage + 1)
     }
 
-    // Pull to refresh
+    fun loadPreviousPage() {
+        val state = _uiState.value
+
+        if (state.currentPage <= 1) return
+
+        fetchUsers(page = state.currentPage - 1)
+    }
+
     fun refreshUsers() {
         fetchUsers(
-            page = 1,
+            page = _uiState.value.currentPage.coerceAtLeast(1),
             isRefresh = true
         )
     }
 
-    // Fetch users from API
+    fun retry() {
+        fetchUsers(page = requestedPage)
+    }
+
     private fun fetchUsers(
         page: Int,
         isRefresh: Boolean = false
     ) {
         val state = _uiState.value
 
-        // Prevent multiple API requests
         if (
             state.isLoading ||
             state.isRefreshing ||
             state.isPaginating
         ) return
 
+        if (page < 1) return
+
+        if (state.totalPages > 0 &&
+            page > state.totalPages
+        ) return
+
+        requestedPage = page
+
         _uiState.update {
             it.copy(
-                isLoading = page == 1 && !isRefresh,
+                isLoading = !isRefresh && state.currentPage == 0,
                 isRefreshing = isRefresh,
-                isPaginating = page > 1,
+                isPaginating = !isRefresh && state.currentPage != 0,
                 error = null
             )
         }
@@ -75,26 +92,13 @@ class UserViewModel(
 
                 val response = repository.getUsers(page)
 
-                _uiState.update { currentState ->
-
-                    currentState.copy(
-
-                        users = if (page == 1) {
-                            response.data
-                        } else {
-                            (currentState.users + response.data)
-                                .distinctBy { it.id }
-                        },
-
+                _uiState.update {
+                    it.copy(
+                        users = response.data,
                         currentPage = response.page,
-
                         totalPages = response.totalPages,
-
                         totalUsers = response.total,
-
-                        isLastPage =
-                            response.page >= response.totalPages,
-
+                        isLastPage = response.page >= response.totalPages,
                         error = null
                     )
                 }
@@ -114,13 +118,9 @@ class UserViewModel(
             } catch (e: HttpException) {
 
                 val message = when (e.code()) {
-
                     401, 403 -> "API access denied."
-
-                    429 -> "Too many requests. Please try again later."
-
+                    429 -> "Too many requests. Try again later."
                     in 500..599 -> "Server error. Please try again."
-
                     else -> "Unable to load users. Please try again."
                 }
 
